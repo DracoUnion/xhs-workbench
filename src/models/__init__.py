@@ -14,6 +14,7 @@ from models.discovery import (
     RankingSource,
 )
 from models.production import DesignDoc, Material
+from models.material import MaterialRecord
 from models.content import (
     ContentPackage,
     Keyword,
@@ -48,6 +49,7 @@ __all__ = [
     "RankingSource",
     "DesignDoc",
     "Material",
+    "MaterialRecord",
     "ContentPackage",
     "Keyword",
     "Note",

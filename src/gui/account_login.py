@@ -1,7 +1,7 @@
 """账号登录（多平台 cookie）：小红书 / 微博 / 推特。
 
 每个平台一个可复用面板（_PlatformPanel），主页用 QTabWidget 挂三张。
-面板能力：手动输入 cookie、浏览器导入（仅小红书已接入）、保存、查看登录态。
+面板能力：手动输入 cookie、浏览器导入（browser_cookie3 读取对应域）、保存、查看登录态。
 """
 from __future__ import annotations
 
@@ -21,20 +21,51 @@ PLATFORM_META = {
         "required_hint": "a1、web_session",
         "placeholder": "粘贴 cookie header 字符串，例如 \"a1=...; web_session=...\"",
         "browser_import": True,
+        "domain": ".xiaohongshu.com",
     },
     "weibo": {
         "label": "微博",
         "required_hint": "SUB、_satt、cookie2",
         "placeholder": "粘贴微博 cookie header 字符串",
         "browser_import": True,
+        "domain": ".weibo.com",
     },
     "twitter": {
         "label": "推特",
         "required_hint": "auth_token、ct0、guest_id",
         "placeholder": "粘贴推特 cookie header 字符串",
         "browser_import": True,
+        "domain": ".x.com",
     },
 }
+
+
+def read_browser_cookies(source: str, domain: str) -> dict[str, str]:
+    """按浏览器来源读取指定域的 cookie，返回 {name: value}。
+
+    失败或未安装 browser_cookie3 时返回空 dict。
+    """
+    import browser_cookie3 as bc3
+
+    if source == "自动":
+        names = ("chrome", "edge", "firefox", "brave", "chromium")
+    else:
+        names = (source.lower(),)
+
+    for name in names:
+        loader = getattr(bc3, name, None)
+        if not callable(loader):
+            continue
+        try:
+            jar = loader(domain_name=domain)
+        except Exception:
+            continue
+        if not jar:
+            continue
+        cookies = {c.name: c.value for c in jar}
+        if cookies:
+            return cookies
+    return {}
 
 
 class _PlatformPanel(QWidget):
@@ -67,7 +98,7 @@ class _PlatformPanel(QWidget):
         self.cookie_edit.setFixedHeight(80)
         layout.addWidget(self.cookie_edit)
 
-        # 浏览器导入行
+        # 浏览器导入行（含保存 / 清除）
         browser_row = QHBoxLayout()
         self.browser_combo = QComboBox()
         for name in ("自动", "Chrome", "Edge", "Firefox"):
@@ -81,18 +112,13 @@ class _PlatformPanel(QWidget):
             note.setObjectName("muted")
             browser_row.addWidget(note)
         browser_row.addStretch()
-        layout.addLayout(browser_row)
-
-        # 保存 / 清除
-        btn_row = QHBoxLayout()
         save_btn = QPushButton("保存")
         save_btn.clicked.connect(self._save)
         clear_btn = QPushButton("清除")
         clear_btn.clicked.connect(self._clear)
-        btn_row.addWidget(save_btn)
-        btn_row.addWidget(clear_btn)
-        btn_row.addStretch()
-        layout.addLayout(btn_row)
+        browser_row.addWidget(save_btn)
+        browser_row.addWidget(clear_btn)
+        layout.addLayout(browser_row)
 
         # 当前值明细
         layout.addWidget(self._section("当前登录态"))
@@ -123,11 +149,20 @@ class _PlatformPanel(QWidget):
 
     def _import_from_browser(self) -> None:
         meta = PLATFORM_META[self.platform]
-        browser = self.browser_combo.currentText()
+        source = self.browser_combo.currentText()
+        self._info(f"正在从 {source} 读取 {meta['label']} cookie…")
+        try:
+            cookies = read_browser_cookies(source, meta["domain"])
+        except Exception as exc:
+            self._info(f"浏览器导入失败：{exc}", True)
+            return
+        if not cookies:
+            self._info(f"未从 {source} 读取到 {meta['domain']} 的 cookie，请确认已登录并关闭浏览器", True)
+            return
+        cookie_str = "; ".join(f"{k}={v}" for k, v in cookies.items())
+        self.cookie_edit.setPlainText(cookie_str)
         self._last_source = "browser"
-        self._info(f"正在从 {browser} 读取 {meta['label']} cookie…")
-        # 占位：后续接各平台的浏览器 cookie 抽取并回填 cookie_edit
-        self._info("浏览器导入尚未接入，请先手动粘贴 cookie", True)
+        self._info(f"已读取 {len(cookies)} 个 cookie，请校对后点保存")
 
     def _save(self) -> None:
         cookie = self.cookie_edit.toPlainText().strip()

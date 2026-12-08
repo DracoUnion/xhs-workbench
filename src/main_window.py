@@ -9,9 +9,9 @@ from PySide6.QtWidgets import (
 
 from client import get_client
 from gui.dashboard import DashboardPage
+from gui.account_login import AccountLoginPage
 from gui.material import MaterialManagePage, MaterialScrapePage
 from gui.model_config import ModelConfigPage
-from gui.xhs import XhsPage
 from ws_client import TaskEventClient
 
 # (导航项文本, 路由 key)
@@ -110,8 +110,8 @@ class MainWindow(QMainWindow):
         material_manage = MaterialManagePage(self.client)
         pages["material_manage"] = material_manage
 
-        xhs = XhsPage(self.client)
-        pages["account_login"] = xhs
+        account_login = AccountLoginPage(self.client)
+        pages["account_login"] = account_login
 
         model_config = ModelConfigPage(self.client)
         pages["model_config"] = model_config

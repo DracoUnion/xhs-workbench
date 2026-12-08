@@ -15,6 +15,7 @@ from models.discovery import (
 )
 from models.production import DesignDoc, Material
 from models.material import MaterialRecord
+from models.platform_account import PlatformAccount
 from models.content import (
     ContentPackage,
     Keyword,
@@ -50,6 +51,7 @@ __all__ = [
     "DesignDoc",
     "Material",
     "MaterialRecord",
+    "PlatformAccount",
     "ContentPackage",
     "Keyword",
     "Note",

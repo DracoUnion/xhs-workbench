@@ -14,6 +14,7 @@ from core.database import SessionLocal
 from core.exceptions import AppError
 from services import readonly
 from services.settings import get_llm_settings, save_llm_settings
+from services.accounts import get_account_status, save_account_cookies
 from services.auth import authenticate, issue_tokens
 from services.runs import (
     abort_run,
@@ -299,6 +300,16 @@ class ApiClient:
             return get_llm_settings(db)
 
         return self._call(_save)
+
+    # ---------- 多平台账号 cookie ----------
+
+    def save_account_cookies(self, platform: str, cookies: str, source: str = "manual") -> dict:
+        self._require_user()
+        return self._call(lambda db: save_account_cookies(db, platform, cookies, source))
+
+    def get_account_status(self, platform: str) -> dict:
+        self._require_user()
+        return self._call(lambda db: get_account_status(db, platform))
 
 
 client: ApiClient | None = None

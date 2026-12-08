@@ -101,8 +101,10 @@ class TableModel(QAbstractTableModel):
         if not index.isValid():
             return False
         if self.check_col is not None and index.column() == self.check_col and role in (Qt.CheckStateRole, Qt.EditRole):
-            self.rows[index.row()][self.columns[self.check_col][1]] = (value == Qt.Checked)
-            self.emitDataChanged(index, index)
+            key = self.columns[self.check_col][1]
+            checked = bool(value) if value not in (Qt.Checked, Qt.Unchecked) else (value == Qt.Checked)
+            self.rows[index.row()][key] = checked
+            self.dataChanged.emit(index, index)
             return True
         return False
 
@@ -131,14 +133,18 @@ class DataTable(QTableView):
 
     def set_check_column(self, col: int) -> None:
         self.model_obj.set_check_column(col)
-        # 用户勾选时回显到控件
-        self.clicked.connect(self._on_clicked_check)
 
-    def _on_clicked_check(self, index: QModelIndex) -> None:
-        if self.model_obj.check_col is None or index.column() != self.model_obj.check_col:
-            return
-        key = self.model_obj.columns[self.model_obj.check_col][1]
-        self.check_changed.emit(index.row(), bool(self.model_obj.rows[index.row()].get(key, False)))
+    def mousePressEvent(self, event) -> None:  # noqa: N802
+        if self.model_obj.check_col is not None:
+            idx = self.indexAt(event.position().toPoint())
+            if idx.isValid() and idx.column() == self.model_obj.check_col:
+                key = self.model_obj.columns[self.model_obj.check_col][1]
+                row = idx.row()
+                new_checked = not bool(self.model_obj.rows[row].get(key, False))
+                self.model_obj.setData(idx, new_checked, Qt.CheckStateRole)
+                self.check_changed.emit(row, new_checked)
+                return
+        super().mousePressEvent(event)
 
     def selected_check_indices(self) -> list[int]:
         """返回勾选行索引列表。"""

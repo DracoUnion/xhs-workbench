@@ -85,21 +85,17 @@ class MaterialScrapePage(Page):
             self,
         )
         self.table.set_check_column(0)
-        self.root.addWidget(self.table)
-        self.root.addStretch()
-
-        self._notes: list[dict] = []
-        self._worker: _MaterialSearchWorker | None = None
-        self._searching = False
+        self.root.addWidget(self.table, 1)
 
         add_btn = QPushButton("加入素材库")
         add_btn.clicked.connect(self._add_to_library)
         add_btn.setEnabled(False)
         self._add_btn = add_btn
-        add_label_row = QHBoxLayout()
-        add_label_row.addWidget(add_btn)
-        add_label_row.addStretch()
-        self.root.addLayout(add_label_row)
+        self.root.addWidget(add_btn)
+
+        self._notes: list[dict] = []
+        self._worker: _MaterialSearchWorker | None = None
+        self._searching = False
 
         self.table.check_changed.connect(self._on_check_changed)
 

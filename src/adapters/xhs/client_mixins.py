@@ -307,6 +307,7 @@ class ReadingEndpointsMixin:
             "filters": _SEARCH_DEFAULT_FILTERS,
             "geo": "",
             "image_formats": ["jpg", "webp", "avif"],
+            "need_filter_state": 1,
         })
         if is_new_session:
             try:

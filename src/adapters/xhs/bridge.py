@@ -195,6 +195,7 @@ def _unwrap_note_payload(raw: dict[str, Any]) -> dict[str, Any]:
 def normalize_note(raw: dict[str, Any], *, keyword: str | None = None) -> dict[str, Any]:
     """将 HTTP API/HTML 的多版本字段归一为 notes 表可消费的结构。"""
     note = _unwrap_note_payload(raw)
+    top = raw if isinstance(raw, dict) else {}
     user = _first(note, "user", "author", default={}) or {}
     interact = _first(note, "interactInfo", "interact_info", default={}) or {}
     images = _first(note, "imageList", "image_list", "images", default=[]) or []
@@ -213,7 +214,9 @@ def normalize_note(raw: dict[str, Any], *, keyword: str | None = None) -> dict[s
             )
             if url:
                 normalized_images.append({"url": url, "seq": seq})
-    note_id = _first(note, "noteId", "note_id", "id", default="")
+    note_id = _first(top, "note_id", "noteId", "id", default=None)
+    if not note_id:
+        note_id = _first(note, "noteId", "note_id", "id", default="")
     media_type = _first(note, "type", "mediaType", "media_type", default="image")
     media_type = "video" if str(media_type).lower() in {"video", "视频"} else "image"
     topics = _first(note, "tagList", "tag_list", "topics", default=[]) or []
@@ -221,6 +224,9 @@ def normalize_note(raw: dict[str, Any], *, keyword: str | None = None) -> dict[s
         (item.get("name", "") if isinstance(item, dict) else str(item))
         for item in topics
     ]
+    xsec_token = _first(top, "xsec_token", "xsecToken", default=None)
+    if not xsec_token:
+        xsec_token = _first(note, "xsec_token", "xsecToken", default="")
     return {
         "note_id": str(note_id),
         "keyword": keyword,
@@ -229,6 +235,7 @@ def normalize_note(raw: dict[str, Any], *, keyword: str | None = None) -> dict[s
         "topics": normalized_topics,
         "author": _first(user, "nickname", "name", default=""),
         "author_id": _first(user, "userId", "user_id", "id", default=""),
+        "xsec_token": xsec_token,
         "interactions": {
             "likes": _first(interact, "likedCount", "liked_count", "likes", default=0),
             "collects": _first(interact, "collectedCount", "collected_count", "collects", default=0),
@@ -274,6 +281,35 @@ class XhsGateway:
             raise
         except Exception as exc:
             raise translate_error(exc) from exc
+
+    def search_notes_with_detail(
+        self,
+        keyword: str,
+        page: int = 1,
+        page_size: int = 20,
+        on_progress=None,
+    ) -> list[dict[str, Any]]:
+        """搜索后逐条拉详情补正文。on_progress(i, total) 用于进度回显。"""
+        notes = self.search_notes(keyword, page=page, page_size=page_size)
+        total = len(notes)
+        for i, note in enumerate(notes, start=1):
+            if on_progress:
+                on_progress(i, total)
+            nid = note.get("note_id", "")
+            token = note.get("xsec_token", "")
+            if not nid:
+                continue
+            try:
+                detail = self.get_note_detail(nid, xsec_token=token)
+            except Exception:
+                # 单篇详情失败不影响整体，保留搜索列表的 body
+                continue
+            if detail.get("body"):
+                note["body"] = detail["body"]
+            for k in ("author", "media_type", "topics", "interactions", "images"):
+                if detail.get(k):
+                    note[k] = detail[k]
+        return notes
 
     def get_user_info(self, user_id: str) -> dict[str, Any]:
         try:

@@ -328,6 +328,28 @@ class ApiClient:
 
         return self._call(_search)
 
+    def search_material_notes_with_detail(
+        self, keyword: str, page: int = 1, page_size: int = 20, on_progress=None
+    ) -> list:
+        """搜索 + 逐条拉详情补正文（较慢，供后台线程调用）。
+
+        注意：本方法会长时间占用，务必在工作线程调用，勿在 UI 线程直接调用。
+        on_progress(done, total) 用于进度回显。
+        """
+        self._require_user()
+
+        def _search(db: Session) -> list:
+            status = get_account_status(db, "xhs")
+            cookies = status.get("cookies") or {}
+            if not cookies:
+                raise AppError("AUTH_REQUIRED", "请先在账号登录页保存小红书 cookie")
+            gateway = XhsGateway(cookies=cookies)
+            return gateway.search_notes_with_detail(
+                keyword, page=page, page_size=page_size, on_progress=on_progress
+            )
+
+        return self._call(_search)
+
 
 client: ApiClient | None = None
 auth: AuthStore = AuthStore()

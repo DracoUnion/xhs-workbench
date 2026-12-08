@@ -1,13 +1,46 @@
 """素材相关页面：素材抓取、素材管理。"""
 from __future__ import annotations
 
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox, QVBoxLayout
+from PySide6.QtCore import QThread, Signal
+from PySide6.QtWidgets import (
+    QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox, QVBoxLayout,
+)
 
+from client import ApiError
 from widgets import DataTable, Page, fmt_dt
 
 
+class _MaterialSearchWorker(QThread):
+    """后台线程：搜索 + 逐条拉详情补正文，避免阻塞 UI。"""
+
+    progress = Signal(int, int)      # done, total
+    finished_notes = Signal(list)
+    failed = Signal(str)
+
+    def __init__(self, client, keyword: str, page: int, page_size: int, parent=None):
+        super().__init__(parent)
+        self.client = client
+        self.keyword = keyword
+        self.page = page
+        self.page_size = page_size
+
+    def run(self) -> None:  # pragma: no cover - Qt 线程
+        try:
+            notes = self.client.search_material_notes_with_detail(
+                self.keyword,
+                page=self.page,
+                page_size=self.page_size,
+                on_progress=self.progress.emit,
+            )
+            self.finished_notes.emit(notes)
+        except ApiError as exc:
+            self.failed.emit(exc.message)
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
 class MaterialScrapePage(Page):
-    """素材抓取：按来源 + 关键词检索素材，结果展示在表格中。"""
+    """素材抓取：搜索 + 逐条拉详情补正文，结果缓存并展示在表格中。"""
 
     def __init__(self, client, parent=None):
         super().__init__(client, "素材抓取", parent)
@@ -46,6 +79,7 @@ class MaterialScrapePage(Page):
         search_btn = QPushButton("搜索")
         search_btn.clicked.connect(self._search)
         toolbar.addWidget(search_btn)
+        self._search_btn = search_btn
 
         self.root.addLayout(toolbar)
 
@@ -57,29 +91,51 @@ class MaterialScrapePage(Page):
         self.root.addStretch()
 
         self._notes: list[dict] = []
+        self._worker: _MaterialSearchWorker | None = None
+        self._searching = False
 
         self.refresh()
 
     def _search(self) -> None:
+        if self._searching:
+            return
         keyword = self.keyword_input.text().strip()
         if not keyword:
             self.set_info("请输入关键词", True)
             return
         page = self.page_spin.value()
         page_size = self.page_size_spin.value()
-        self.set_info(f"正在搜索：{keyword}（第 {page} 页，每页 {page_size} 条）…")
-        self._notes = self.safe(
-            lambda: self.client.search_material_notes(keyword, page=page, page_size=page_size)
-        ) or []
+        self._searching = True
+        self._search_btn.setEnabled(False)
+        self.set_info(f"正在搜索并抓取正文：{keyword}（第 {page} 页，每页 {page_size} 条）…")
+
+        self._worker = _MaterialSearchWorker(self.client, keyword, page, page_size, self)
+        self._worker.progress.connect(self._on_progress)
+        self._worker.finished_notes.connect(self._on_finished)
+        self._worker.failed.connect(self._on_failed)
+        self._worker.start()
+
+    def _on_progress(self, done: int, total: int) -> None:
+        self.set_info(f"正在抓取正文 {done}/{total}…")
+
+    def _on_finished(self, notes: list) -> None:
+        self._notes = notes
+        self._searching = False
+        self._search_btn.setEnabled(True)
         self._render_notes()
+
+    def _on_failed(self, message: str) -> None:
+        self._searching = False
+        self._search_btn.setEnabled(True)
+        self.set_info(message, True)
 
     def _render_notes(self) -> None:
         self.table.set_rows(
             [
                 {
-                    "id": n.get("note_id") or n.get("noteId") or "—",
+                    "id": n.get("note_id") or "—",
                     "title": n.get("title") or "—",
-                    "content": (n.get("body") or n.get("desc") or "")[:120],
+                    "content": (n.get("body") or "")[:120] or "—",
                 }
                 for n in self._notes
             ]

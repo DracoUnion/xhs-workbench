@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 from client import get_client
 from gui.dashboard import DashboardPage
 from gui.material import MaterialManagePage, MaterialScrapePage
-from gui.settings import SettingsPage
+from gui.model_config import ModelConfigPage
 from gui.xhs import XhsPage
 from ws_client import TaskEventClient
 
@@ -113,7 +113,7 @@ class MainWindow(QMainWindow):
         xhs = XhsPage(self.client)
         pages["account_login"] = xhs
 
-        model_config = SettingsPage(self.client)
+        model_config = ModelConfigPage(self.client)
         pages["model_config"] = model_config
 
         for key, page in pages.items():

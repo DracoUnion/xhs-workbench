@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from core.database import SessionLocal
 from core.exceptions import AppError
 from services import readonly
+from services.settings import get_llm_settings, save_llm_settings
 from services.auth import authenticate, issue_tokens
 from services.runs import (
     abort_run,
@@ -283,6 +284,21 @@ class ApiClient:
 
     def risk_config(self) -> list:
         return self._call(readonly.risk_config)["data"]
+
+    # ---------- 模型配置 ----------
+
+    def get_model_config(self) -> dict:
+        self._require_user()
+        return self._call(get_llm_settings)
+
+    def save_model_config(self, base_url: str, api_key: str, model_name: str) -> dict:
+        self._require_user()
+
+        def _save(db: Session) -> dict:
+            save_llm_settings(db, base_url, api_key, model_name)
+            return get_llm_settings(db)
+
+        return self._call(_save)
 
 
 client: ApiClient | None = None

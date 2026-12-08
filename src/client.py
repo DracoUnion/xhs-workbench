@@ -27,6 +27,7 @@ from services.runs import (
     submit_run,
 )
 from adapters.xhs import clear_cookies, cookie_status, set_cookie_string
+from adapters.xhs.bridge import XhsGateway
 
 TOKEN_INVALID_CODES = {"AUTH_REQUIRED", "TOKEN_INVALID", "PERMISSION_DENIED"}
 
@@ -310,6 +311,22 @@ class ApiClient:
     def get_account_status(self, platform: str) -> dict:
         self._require_user()
         return self._call(lambda db: get_account_status(db, platform))
+
+    # ---------- 素材抓取 ----------
+
+    def search_material_notes(self, keyword: str, page: int = 1, page_size: int = 20) -> list:
+        """用账号表里的小红书 cookie 搜索关键词笔记列表，不写库。"""
+        self._require_user()
+
+        def _search(db: Session) -> list:
+            status = get_account_status(db, "xhs")
+            cookies = status.get("cookies") or {}
+            if not cookies:
+                raise AppError("AUTH_REQUIRED", "请先在账号登录页保存小红书 cookie")
+            gateway = XhsGateway(cookies=cookies)
+            return gateway.search_notes(keyword, page=page, page_size=page_size)
+
+        return self._call(_search)
 
 
 client: ApiClient | None = None

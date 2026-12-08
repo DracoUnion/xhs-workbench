@@ -247,10 +247,18 @@ class XhsGateway:
     def __init__(self, cookies: dict[str, str] | None = None) -> None:
         self.cookies = cookies
 
-    def search_notes(self, keyword: str) -> list[dict[str, Any]]:
+    def search_notes(
+        self,
+        keyword: str,
+        page: int = 1,
+        page_size: int = 20,
+        note_type: int = 0,
+    ) -> list[dict[str, Any]]:
         try:
             with client_session(cookies=self.cookies) as client:
-                data = client.search_notes(keyword)
+                data = client.search_notes(
+                    keyword, page=page, page_size=page_size, note_type=note_type
+                )
                 items = data.get("items", []) if isinstance(data, dict) else data
                 return [normalize_note(item, keyword=keyword) for item in items if isinstance(item, dict)]
         except AppError:

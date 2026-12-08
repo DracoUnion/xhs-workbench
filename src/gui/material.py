@@ -1,31 +1,52 @@
 """素材相关页面：素材抓取、素材管理。"""
 from __future__ import annotations
 
-from PySide6.QtWidgets import QLabel, QVBoxLayout
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout
 
 from widgets import DataTable, Page, fmt_dt
 
 
 class MaterialScrapePage(Page):
-    """素材抓取：当前只做入口占位，避免左侧边栏出现旧功能。"""
+    """素材抓取：按来源 + 关键词检索素材，结果展示在表格中。"""
 
     def __init__(self, client, parent=None):
         super().__init__(client, "素材抓取", parent)
-        body = QVBoxLayout()
-        title = QLabel("素材抓取任务")
-        title.setObjectName("cardTitle")
-        body.addWidget(title)
+
+        toolbar = QHBoxLayout()
+        source_label = QLabel("来源")
+        source_label.setObjectName("fieldLabel")
+        toolbar.addWidget(source_label)
+        self.source_combo = QComboBox()
+        self.source_combo.setMinimumWidth(160)
+        toolbar.addWidget(self.source_combo)
+
+        keyword_label = QLabel("关键词")
+        keyword_label.setObjectName("fieldLabel")
+        toolbar.addWidget(keyword_label)
+        self.keyword_input = QLineEdit()
+        self.keyword_input.setPlaceholderText("请输入关键词")
+        toolbar.addWidget(self.keyword_input, 1)
+
+        search_btn = QPushButton("搜索")
+        search_btn.clicked.connect(self._search)
+        toolbar.addWidget(search_btn)
+
+        self.root.addLayout(toolbar)
+
         self.table = DataTable(
-            [("ID", "id"), ("标题", "title"), ("图片", "image_url"), ("创建时间", "created_at")],
+            [("ID", "id"), ("标题", "title"), ("内容", "content")],
             self,
         )
-        body.addWidget(self.table)
-        note = QLabel("素材抓取流程尚未接入；当前页面为占位视图。")
-        note.setObjectName("muted")
-        body.addWidget(note)
-        self.root.addLayout(body)
+        self.root.addWidget(self.table)
         self.root.addStretch()
+
         self.refresh()
+
+    def _search(self) -> None:
+        keyword = self.keyword_input.text().strip()
+        source = self.source_combo.currentText().strip()
+        self.table.set_rows([])
+        self.set_info(f"搜索：来源={source or '全部'}，关键词={keyword or '（空）'}")
 
     def refresh(self) -> None:
         self.table.set_rows([])

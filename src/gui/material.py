@@ -6,35 +6,32 @@ from PySide6.QtWidgets import (
     QComboBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox, QVBoxLayout,
 )
 
-from client import ApiError
+from services.material import add_notes_to_library, search_notes_with_detail
 from widgets import DataTable, Page, fmt_dt
 
 
 class _MaterialSearchWorker(QThread):
-    """后台线程：搜索 + 逐条拉详情补正文，避免阻塞 UI。"""
+    """后台线程：搜索 + 逐条拉详情补正文，避免阻塞 UI。直接调 service 层。"""
 
     progress = Signal(int, int)      # done, total
     finished_notes = Signal(list)
     failed = Signal(str)
 
-    def __init__(self, client, keyword: str, page: int, page_size: int, parent=None):
+    def __init__(self, keyword: str, page: int, page_size: int, parent=None):
         super().__init__(parent)
-        self.client = client
         self.keyword = keyword
         self.page = page
         self.page_size = page_size
 
     def run(self) -> None:  # pragma: no cover - Qt 线程
         try:
-            notes = self.client.search_material_notes_with_detail(
+            notes = search_notes_with_detail(
                 self.keyword,
                 page=self.page,
                 page_size=self.page_size,
                 on_progress=self.progress.emit,
             )
             self.finished_notes.emit(notes)
-        except ApiError as exc:
-            self.failed.emit(exc.message)
         except Exception as exc:
             self.failed.emit(str(exc))
 
@@ -84,15 +81,27 @@ class MaterialScrapePage(Page):
         self.root.addLayout(toolbar)
 
         self.table = DataTable(
-            [("ID", "id"), ("标题", "title"), ("内容", "content")],
+            [("加入", "check"), ("ID", "id"), ("标题", "title"), ("内容", "content")],
             self,
         )
+        self.table.set_check_column(0)
         self.root.addWidget(self.table)
         self.root.addStretch()
 
         self._notes: list[dict] = []
         self._worker: _MaterialSearchWorker | None = None
         self._searching = False
+
+        add_btn = QPushButton("加入素材库")
+        add_btn.clicked.connect(self._add_to_library)
+        add_btn.setEnabled(False)
+        self._add_btn = add_btn
+        add_label_row = QHBoxLayout()
+        add_label_row.addWidget(add_btn)
+        add_label_row.addStretch()
+        self.root.addLayout(add_label_row)
+
+        self.table.check_changed.connect(self._on_check_changed)
 
         self.refresh()
 
@@ -109,7 +118,7 @@ class MaterialScrapePage(Page):
         self._search_btn.setEnabled(False)
         self.set_info(f"正在搜索并抓取正文：{keyword}（第 {page} 页，每页 {page_size} 条）…")
 
-        self._worker = _MaterialSearchWorker(self.client, keyword, page, page_size, self)
+        self._worker = _MaterialSearchWorker(keyword, page, page_size, self)
         self._worker.progress.connect(self._on_progress)
         self._worker.finished_notes.connect(self._on_finished)
         self._worker.failed.connect(self._on_failed)
@@ -129,18 +138,50 @@ class MaterialScrapePage(Page):
         self._search_btn.setEnabled(True)
         self.set_info(message, True)
 
+    def _on_check_changed(self, row: int, checked: bool) -> None:
+        self._sync_add_btn()
+
+    def _sync_add_btn(self) -> None:
+        idxs = self.table.selected_check_indices()
+        self._add_btn.setEnabled(len(idxs) > 0)
+        self._add_btn.setText(f"加入素材库 ({len(idxs)})" if idxs else "加入素材库")
+
     def _render_notes(self) -> None:
         self.table.set_rows(
             [
                 {
+                    "check": False,
                     "id": n.get("note_id") or "—",
                     "title": n.get("title") or "—",
                     "content": (n.get("body") or "")[:120] or "—",
+                    "_note": n,
                 }
                 for n in self._notes
             ]
         )
+        self._sync_add_btn()
         self.set_info(f"命中 {len(self._notes)} 条笔记")
+
+    def _add_to_library(self) -> None:
+        idxs = self.table.selected_check_indices()
+        if not idxs:
+            self.set_info("请先勾选要加入的笔记", True)
+            return
+        rows = self.table.model_obj.rows
+        selected_notes = [rows[i]["_note"] for i in idxs]
+        try:
+            result = add_notes_to_library(selected_notes)
+        except Exception as exc:
+            self.set_info(f"加入素材库失败：{exc}", True)
+            return
+        self.set_info(
+            f"成功加入 {result['added']} 条，跳过 {result['skipped']} 条已存在"
+        )
+        # 清空勾选
+        for i in idxs:
+            rows[i]["check"] = False
+        self.table.model_obj.layoutChanged.emit()
+        self._sync_add_btn()
 
     def refresh(self) -> None:
         self._render_notes()

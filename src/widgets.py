@@ -54,6 +54,10 @@ class TableModel(QAbstractTableModel):
         super().__init__(parent)
         self.columns = columns
         self.rows: list[dict[str, Any]] = []
+        self.check_col: int | None = None
+
+    def set_check_column(self, col: int) -> None:
+        self.check_col = col
 
     def set_rows(self, rows: list[dict[str, Any]]) -> None:
         self.beginResetModel(); self.rows = rows; self.endResetModel()
@@ -69,9 +73,22 @@ class TableModel(QAbstractTableModel):
             return self.columns[section][0]
         return None
 
+    def flags(self, index):
+        flags = super().flags(index)
+        if index.isValid() and self.check_col is not None and index.column() == self.check_col:
+            flags |= Qt.ItemIsUserCheckable
+        return flags
+
     def data(self, index, role=Qt.DisplayRole):
         if not index.isValid(): return None
         value = self.rows[index.row()].get(self.columns[index.column()][1], "")
+        if self.check_col is not None and index.column() == self.check_col:
+            if role == Qt.CheckStateRole:
+                return Qt.Checked if value else Qt.Unchecked
+            if role == Qt.TextAlignmentRole:
+                return Qt.AlignCenter
+            if role == Qt.DisplayRole:
+                return ""
         if role == Qt.DisplayRole:
             if isinstance(value, (dict, list)): return json.dumps(value, ensure_ascii=False)
             if value is None: return "—"
@@ -80,9 +97,19 @@ class TableModel(QAbstractTableModel):
             return Qt.AlignRight | Qt.AlignVCenter
         return None
 
+    def setData(self, index, value, role=Qt.EditRole):
+        if not index.isValid():
+            return False
+        if self.check_col is not None and index.column() == self.check_col and role in (Qt.CheckStateRole, Qt.EditRole):
+            self.rows[index.row()][self.columns[self.check_col][1]] = (value == Qt.Checked)
+            self.emitDataChanged(index, index)
+            return True
+        return False
+
 
 class DataTable(QTableView):
     row_activated = Signal(dict)
+    check_changed = Signal(int, bool)  # row, checked
     def __init__(self, columns: list[tuple[str, str]], parent=None):
         super().__init__(parent)
         self.model_obj = TableModel(columns, self)
@@ -101,6 +128,24 @@ class DataTable(QTableView):
     def set_rows(self, rows: list[dict[str, Any]]) -> None:
         self.model_obj.set_rows(rows)
         self.resizeColumnsToContents()
+
+    def set_check_column(self, col: int) -> None:
+        self.model_obj.set_check_column(col)
+        # 用户勾选时回显到控件
+        self.clicked.connect(self._on_clicked_check)
+
+    def _on_clicked_check(self, index: QModelIndex) -> None:
+        if self.model_obj.check_col is None or index.column() != self.model_obj.check_col:
+            return
+        key = self.model_obj.columns[self.model_obj.check_col][1]
+        self.check_changed.emit(index.row(), bool(self.model_obj.rows[index.row()].get(key, False)))
+
+    def selected_check_indices(self) -> list[int]:
+        """返回勾选行索引列表。"""
+        if self.model_obj.check_col is None:
+            return []
+        key = self.model_obj.columns[self.model_obj.check_col][1]
+        return [i for i, r in enumerate(self.model_obj.rows) if r.get(key)]
 
 
 class StatusTag(QLabel):

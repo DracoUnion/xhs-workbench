@@ -248,6 +248,10 @@ class ApiClient:
     def list_directions(self) -> list:
         return self._call(readonly.list_directions)["data"]
 
+    def list_material_records(self, page: int = 1, page_size: int = 50) -> tuple[list, dict]:
+        body = self._call(readonly.list_material_records, page, page_size)
+        return body["data"], body["meta"]
+
     def list_keywords(self, product_id: int | None = None) -> list:
         return self._call(readonly.list_keywords, product_id)["data"]
 

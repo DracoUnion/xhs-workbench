@@ -8,37 +8,19 @@ from PySide6.QtWidgets import (
 )
 
 from client import get_client
-from gui.content import (
-    ContentsPage, KeywordsPage, NoteDetailPage, NotesPage, SkillEditorPage,
-    SkillsPage, TemplatesPage,
-)
 from gui.dashboard import DashboardPage
-from gui.discovery import (
-    AccountDetailPage, AccountsPage, DirectionsPage, ProductDetailPage,
-    ProductsPage, RankingsPage,
-)
-from gui.production import ProductStudioPage, ProductionProductsPage
+from gui.material import MaterialManagePage, MaterialScrapePage
 from gui.settings import SettingsPage
-from gui.task_center import TaskCenterPage
 from gui.xhs import XhsPage
 from ws_client import TaskEventClient
 
 # (导航项文本, 路由 key)
 NAV_ITEMS: list[tuple[str, str]] = [
-    ("工作台", "dashboard"),
-    ("榜单采集", "rankings"),
-    ("账号画像", "accounts"),
-    ("商品库", "products"),
-    ("方向看板", "directions"),
-    ("产品列表", "production_products"),
-    ("关键词", "keywords"),
-    ("对标笔记库", "notes"),
-    ("模板聚类", "templates"),
-    ("内容 Skill", "skills"),
-    ("内容包", "contents"),
-    ("任务中心", "tasks"),
-    ("小红书", "xhs"),
-    ("设置", "settings"),
+    ("首页", "dashboard"),
+    ("素材抓取", "material_scrape"),
+    ("素材管理", "material_manage"),
+    ("账号登录", "account_login"),
+    ("模型配置", "model_config"),
 ]
 
 
@@ -117,81 +99,24 @@ class MainWindow(QMainWindow):
 
         self.stack = QStackedWidget()
         pages: dict[str, QWidget] = {}
-        self._detail_stack: dict[str, QWidget] = {}
 
         # —— 顶层页面 ——
         dashboard = DashboardPage(self.client)
         pages["dashboard"] = dashboard
 
-        rankings = RankingsPage(self.client)
-        pages["rankings"] = rankings
+        material_scrape = MaterialScrapePage(self.client)
+        pages["material_scrape"] = material_scrape
 
-        accounts = AccountsPage(self.client)
-        accounts.request_detail.connect(self._open_detail)
-        pages["accounts"] = accounts
-
-        products = ProductsPage(self.client)
-        products.request_detail.connect(self._open_detail)
-        pages["products"] = products
-
-        directions = DirectionsPage(self.client)
-        pages["directions"] = directions
-
-        production_products = ProductionProductsPage(self.client)
-        production_products.request_detail.connect(self._open_detail)
-        pages["production_products"] = production_products
-
-        keywords = KeywordsPage(self.client)
-        pages["keywords"] = keywords
-
-        notes = NotesPage(self.client)
-        notes.request_detail.connect(self._open_detail)
-        pages["notes"] = notes
-
-        templates = TemplatesPage(self.client)
-        pages["templates"] = templates
-
-        skills = SkillsPage(self.client)
-        skills.request_detail.connect(self._open_detail)
-        pages["skills"] = skills
-
-        contents = ContentsPage(self.client)
-        pages["contents"] = contents
-
-        self.task_center = TaskCenterPage(self.client)
-        pages["tasks"] = self.task_center
+        material_manage = MaterialManagePage(self.client)
+        pages["material_manage"] = material_manage
 
         xhs = XhsPage(self.client)
-        pages["xhs"] = xhs
+        pages["account_login"] = xhs
 
-        settings = SettingsPage(self.client)
-        pages["settings"] = settings
-
-        # —— 详情页（非导航直达）——
-        account_detail = AccountDetailPage(self.client)
-        account_detail.go_back.connect(lambda: self._back_to("accounts"))
-        self._detail_stack["account_detail"] = account_detail
-
-        product_detail = ProductDetailPage(self.client)
-        product_detail.go_back.connect(lambda: self._back_to("products"))
-        self._detail_stack["product_detail"] = product_detail
-
-        product_studio = ProductStudioPage(self.client)
-        product_studio.go_back.connect(lambda: self._back_to("production_products"))
-        self._detail_stack["product_studio"] = product_studio
-
-        note_detail = NoteDetailPage(self.client)
-        note_detail.go_back.connect(lambda: self._back_to("notes"))
-        self._detail_stack["note_detail"] = note_detail
-
-        skill_editor = SkillEditorPage(self.client)
-        skill_editor.go_back.connect(lambda: self._back_to("skills"))
-        self._detail_stack["skill_editor"] = skill_editor
+        model_config = SettingsPage(self.client)
+        pages["model_config"] = model_config
 
         for key, page in pages.items():
-            self.stack.addWidget(page)
-            page.setObjectName(key)
-        for key, page in self._detail_stack.items():
             self.stack.addWidget(page)
             page.setObjectName(key)
 
@@ -216,26 +141,9 @@ class MainWindow(QMainWindow):
             return
         self._nav_to(current.data(Qt.UserRole))
 
-    # ---------- 详情页导航 ----------
-
-    def _open_detail(self, route: str, params: dict) -> None:
-        page = self._detail_stack.get(route)
-        if page is None:
-            return
-        page.apply_context(params)
-        self.stack.setCurrentWidget(page)
-        page.refresh()
-        # 记录来源以便返回
-        self._detail_back: tuple[str, dict] = (route, params)
-
-    def _back_to(self, parent_key: str) -> None:
-        self._nav_to(parent_key)
-
     # ---------- WS ----------
 
     def _on_ws_event(self, event: dict) -> None:
-        if self.task_center is not None:
-            self.task_center.on_event(event)
         # Dashboard 近期任务随事件刷新（对齐 react-query version 失效）
         if self._current_route == "dashboard":
             self.pages["dashboard"].refresh()

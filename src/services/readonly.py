@@ -21,6 +21,7 @@ from models import (
     DirectionAccount,
     Keyword,
     Material,
+    MaterialRecord,
     Note,
     NoteAnalysis,
     Product,
@@ -241,6 +242,17 @@ def material_to_dict(m: Material) -> dict[str, Any]:
     }
 
 
+def material_record_to_dict(m: MaterialRecord) -> dict[str, Any]:
+    return {
+        "id": m.id,
+        "title": m.title,
+        "content": m.content,
+        "image_url": m.image_url,
+        "created_at": _dt(m.created_at),
+        "updated_at": _dt(m.updated_at),
+    }
+
+
 def design_to_dict(d: DesignDoc) -> dict[str, Any]:
     return {
         "id": d.id,
@@ -319,6 +331,18 @@ def dashboard_summary(db: Session) -> dict:
             "directions": directions,
             "recent_runs": runs,
         }
+    }
+
+
+# ---------- 素材管理 ----------
+
+
+def list_material_records(db: Session, page: int = 1, page_size: int = 50) -> dict:
+    stmt = select(MaterialRecord)
+    rows, total = _paged(db, MaterialRecord, stmt, page, page_size)
+    return {
+        "data": [material_record_to_dict(r) for r in rows],
+        "meta": {"total": total, "page": page, "page_size": page_size},
     }
 
 
